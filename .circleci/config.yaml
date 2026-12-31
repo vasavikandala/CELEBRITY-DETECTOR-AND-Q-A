@@ -1,0 +1,55 @@
+version: 2.1
+
+executors:
+  docker-executor:
+    docker:
+      - image: cimg/base:stable
+
+jobs:
+  build-and-push:
+    executor: docker-executor
+    steps:
+      - checkout
+      - setup_remote_docker
+      - run:
+          name: Build and push Docker image
+          command: |
+            TAG="v3-${CIRCLE_SHA1:0:7}"
+            echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+            docker build -t vasavi2002/llmops-app:${TAG} .
+            docker push vasavi2002/llmops-app:${TAG}
+
+  deploy-ec2-minikube:
+    executor: docker-executor
+    steps:
+      - add_ssh_keys:
+          fingerprints:
+            - "YOUR_EC2_SSH_KEY_FINGERPRINT"
+      - run:
+          name: Deploy on EC2 Minikube
+          command: |
+            TAG="v3-${CIRCLE_SHA1:0:7}"
+            ssh -o StrictHostKeyChecking=no ubuntu@184.72.79.57 "
+              cd ~/CELEBRITY-DETECTOR-AND-Q-A &&
+              git pull &&
+              eval \$(minikube docker-env) &&
+              docker pull vasavi2002/llmops-app:${TAG} &&
+              sed -i 's|image: vasavi2002/llmops-app:.*|image: vasavi2002/llmops-app:${TAG}|g' kubernetes-deployment.yaml &&
+              kubectl apply -f kubernetes-deployment.yaml &&
+              kubectl rollout restart deployment/llmops-app &&
+              kubectl rollout status deployment/llmops-app --timeout=180s
+            "
+
+workflows:
+  ci-cd:
+    jobs:
+      - build-and-push:
+          filters:
+            branches:
+              only: main
+      - deploy-ec2-minikube:
+          requires:
+            - build-and-push
+          filters:
+            branches:
+              only: main
