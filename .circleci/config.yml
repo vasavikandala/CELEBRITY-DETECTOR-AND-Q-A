@@ -24,7 +24,7 @@ jobs:
     steps:
       - add_ssh_keys:
           fingerprints:
-            - "YOUR_EC2_SSH_KEY_FINGERPRINT"
+            - "SHA256:pLeScx3m/GIty6nQjm2xjre+NV62dOPGtwnG+ZL79WQ"
       - run:
           name: Deploy on EC2 Minikube
           command: |
